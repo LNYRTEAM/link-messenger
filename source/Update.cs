@@ -12,11 +12,33 @@ using System.Threading;
 static class Updater
 {
 #if TEST
-    static readonly string Home = Environment.GetEnvironmentVariable("LM_TEST_SERVER") + "/release/";
+    static readonly string Raw = Environment.GetEnvironmentVariable("LM_TEST_SERVER") + "/raw/";
+    static readonly string Git = Environment.GetEnvironmentVariable("LM_TEST_SERVER") + "/git/info/refs";
 #else
-    const string Home = "https://raw.githubusercontent.com/LNYRTEAM/link-messenger/main/release/";
+    const string Raw = "https://raw.githubusercontent.com/LNYRTEAM/link-messenger/";
+    const string Git = "https://github.com/LNYRTEAM/link-messenger.git/info/refs?service=git-upload-pack";
 #endif
     static readonly object gate = new object();
+    static string seenPage = "";                      // the last state of the page that had nothing new for us
+
+    // GitHub can keep handing out an old "main" for 5 minutes. Asking for the exact current state avoids that wait.
+    static string Page()
+    {
+        try
+        {
+            foreach (string line in Web.Call("GET", Git, null, null).Split(new char[] { '\n' }))
+            {
+                int i = line.IndexOf(" refs/heads/main");
+                if (i < 40) continue;
+                string id = line.Substring(i - 40, 40);
+                bool ok = true;
+                foreach (char c in id) if ("0123456789abcdef".IndexOf(c) < 0) ok = false;
+                if (ok) return id;
+            }
+        }
+        catch (ApiError) { }
+        return "main";
+    }
     public static string Notes = "";
     public static Version Mine { get { return Assembly.GetExecutingAssembly().GetName().Version; } }
     public static Version Of(string exe) { try { return AssemblyName.GetAssemblyName(exe).Version; } catch { return new Version(0, 0); } }
@@ -29,10 +51,12 @@ static class Updater
     {
         lock (gate)
         {
+            string page = Page(), Home = Raw + page + "/release/";
+            if (page != "main" && page == seenPage) return false;
             Dictionary<string, object> d = Json.Dict(Web.Call("GET", Home + "latest.json", null, null));
             Version v = new Version(Json.Str(d, "version"));
             string sum = Json.Str(d, "sha256").ToLowerInvariant();
-            if (v <= Mine) return false;
+            if (v <= Mine) { seenPage = page; return false; }
             try { if (File.ReadAllText(Skip).Trim() == v.ToString()) return false; } catch { }
             Notes = Json.Str(d, "notes");
             Directory.CreateDirectory(Path.GetDirectoryName(New));
@@ -56,14 +80,14 @@ static class Updater
         using (SHA256 h = SHA256.Create()) return BitConverter.ToString(h.ComputeHash(b)).Replace("-", "").ToLowerInvariant();
     }
     // Windows lets a running program be renamed, so the new one can take its place.
-    public static void Swap(bool hidden)
+    public static void Swap(string how)
     {
         File.Delete(Old);
         if (File.Exists(Setup.Exe)) File.Move(Setup.Exe, Old);
         try { File.Move(New, Setup.Exe); }
         catch { if (File.Exists(Old)) File.Move(Old, Setup.Exe); throw; }
         try { File.WriteAllText(Path.Combine(Files.Dir, "notes.txt"), Notes); } catch { }
-        try { Start("--updated" + (hidden ? " --quiet" : "")); }
+        try { Start("--updated" + how); }
         catch { File.Delete(Setup.Exe); if (File.Exists(Old)) File.Move(Old, Setup.Exe); throw; }
     }
     public static void Start(string args)

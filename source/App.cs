@@ -12,7 +12,7 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Link Messenger")]
 [assembly: AssemblyProduct("Link Messenger")]
 [assembly: AssemblyCompany("Link NY Realty")]
-[assembly: AssemblyVersion("1.3.0.0")]
+[assembly: AssemblyVersion("1.3.1.0")]
 
 // People: 0 = whoever is signed in here, 1 and 2 = the others. Conversations: 1, 2, or 3 for everyone.
 class Msg
@@ -239,6 +239,9 @@ class MainForm : Form
     string notice = "";
     int shownConv, shownCount;
 
+    public bool Behind;
+    protected override bool ShowWithoutActivation { get { return Behind; } }
+
     public MainForm(Session s)
     {
         PopupForm.AppExiting = false;
@@ -294,6 +297,7 @@ class MainForm : Form
         {
             if (e.KeyCode == Keys.Enter && !e.Shift) { e.SuppressKeyPress = true; SendNow(); }
         };
+        box.TextChanged += delegate { PopupForm.LastTyped = DateTime.UtcNow; };
         send.Click += delegate { SendNow(); };
         hint.Font = Ui.F(8.5f, false); hint.ForeColor = Ui.Muted;
         gif.AccessibleName = "Send a GIF";
@@ -332,31 +336,62 @@ class MainForm : Form
             Ui2(delegate { GoToLogin(why == "NO_ACCESS" ? "This account can't open the chats. Sign in again." : "Please sign in again."); });
         };
         IntPtr h = Handle;                            // must exist before anything arrives, even when the window stays hidden
-        Open(1);
+        Open(LoadDrafts());
         net.Start(new string[] { chats[1], chats[2], chats[3] });
         Setup.Refresh();
         string news = Updater.TakeNotes();
         if (news != "") tray.ShowBalloonTip(6000, "Link Messenger was updated", news, ToolTipIcon.Info);
     }
 
-    // ---- Updates: looked for every 5 minutes, put in place when nobody is in the middle of something ----
+    // ---- Updates: looked for every minute, put in place when nobody is in the middle of something ----
     void Updates()
     {
         if (updateReady)
         {
-            if (box.Text.Trim() != "" || OwnedForms.Length > 0 || !Enabled) return;
+            if ((DateTime.UtcNow - PopupForm.LastTyped).TotalSeconds < 20 || OwnedForms.Length > 0 || !Enabled) return;
             foreach (PopupForm p in pops) if (p.Busy) return;
             updateReady = false;                      // if it does not work, try again at the next check
-            bool hidden = !Visible;
-            try { Updater.Swap(hidden); } catch { return; }
+            string how = !Visible ? " --quiet" : WindowState == FormWindowState.Minimized ? " --small" : Looking ? "" : " --behind";
+            SaveDrafts();
+            try { Updater.Swap(how); } catch { Files.Delete("draft.dat"); return; }
             Shut();
             return;
         }
 #if TEST
         if ((DateTime.UtcNow - lastCheck).TotalSeconds > 5) Check(false);
 #else
-        if ((DateTime.UtcNow - lastCheck).TotalMinutes > 5) Check(false);
+        if ((DateTime.UtcNow - lastCheck).TotalSeconds > 60) Check(false);
 #endif
+    }
+    // Anything half typed is still there after the update.
+    void SaveDrafts()
+    {
+        try
+        {
+            Dictionary<string, object> d = new Dictionary<string, object>(), p = new Dictionary<string, object>();
+            foreach (PopupForm f in pops) if (f.M.Key != "" && f.Draft != "") p[f.M.Key] = f.Draft;
+            d["who"] = ids[0]; d["chat"] = side.Selected; d["text"] = box.Text; d["pops"] = p;
+            Files.SaveSecret("draft.dat", Json.To(d));
+        }
+        catch { }
+    }
+    readonly Dictionary<string, string> drafts = new Dictionary<string, string>();
+    int LoadDrafts()
+    {
+        int c = 1;
+        string t = Files.LoadSecret("draft.dat");
+        if (t == "") return c;
+        Files.Delete("draft.dat");
+        try
+        {
+            Dictionary<string, object> d = Json.Dict(t);
+            if (Json.Str(d, "who") != ids[0]) return c;
+            foreach (KeyValuePair<string, object> k in (Dictionary<string, object>)d["pops"]) drafts[k.Key] = (string)k.Value;
+            box.Text = Json.Str(d, "text"); box.SelectionStart = box.Text.Length;
+            c = Math.Max(1, Math.Min(3, int.Parse(Json.Str(d, "chat"))));
+        }
+        catch { }
+        return c;
     }
     void Check(bool say)
     {
@@ -533,6 +568,8 @@ class MainForm : Form
         int open = 0;
         foreach (PopupForm f in pops) if (f.Visible) open++;
         PopupForm p = new PopupForm(m, names, open % 6, PopAnswered, delegate(PopupForm f, int s) { SetMine(f.M, s); Refill(); });
+        string half;
+        if (drafts.TryGetValue(m.Key, out half)) { p.Draft = half; drafts.Remove(m.Key); }
         pops.Add(p);
         p.Show();
     }
@@ -700,10 +737,10 @@ static class Program
         Application.ThreadException += delegate(object o, ThreadExceptionEventArgs e) { Fail(e.Exception); };
         AppDomain.CurrentDomain.UnhandledException += delegate(object o, UnhandledExceptionEventArgs e) { Fail(e.ExceptionObject as Exception ?? new Exception("Unknown error")); };
         bool quiet = Array.IndexOf(args, "--quiet") >= 0, updated = Array.IndexOf(args, "--updated") >= 0;
-        try { Run(quiet, updated); }
+        try { Run(quiet, updated, Array.IndexOf(args, "--small") >= 0, Array.IndexOf(args, "--behind") >= 0); }
         catch (Exception x) { if (!(updated && Updater.GoBack())) Fail(x); }
     }
-    static void Run(bool quiet, bool updated)
+    static void Run(bool quiet, bool updated, bool small, bool behind)
     {
 #if BROKEN
         throw new Exception("Test: this version can't start");
@@ -755,13 +792,16 @@ static class Program
                         s = l.Result;
                     }
                     if (s == null) return;
-                    quiet = false;
+                    quiet = small = behind = false;
                 }
                 using (ApplicationContext run = new ApplicationContext())
                 using (MainForm f = new MainForm(s))
                 {
                     f.FormClosed += delegate { run.ExitThread(); };
+                    f.Behind = small || behind;
+                    if (small) f.WindowState = FormWindowState.Minimized;
                     if (!quiet) f.Show();             // started by Windows: stay in the background, pop-ups still show
+                    f.Behind = false;
                     Application.Run(run);
                     if (f.Back == null) return;
                     message = f.Back; s = null;

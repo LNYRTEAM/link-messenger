@@ -99,7 +99,9 @@ class PopupForm : Form
     readonly System.Windows.Forms.Timer later = new System.Windows.Forms.Timer();
     readonly TextBox reply = new TextBox();
     bool done;
-    public bool Busy { get { return reply.Text.Trim() != "" || later.Enabled || OwnedForms.Length > 0; } }
+    public static DateTime LastTyped = DateTime.MinValue;
+    public bool Busy { get { return later.Enabled || OwnedForms.Length > 0; } }
+    public string Draft { get { return reply.Text; } set { reply.Text = value; reply.Select(value.Length, 0); } }
     public static bool AppExiting;
 
     // Do not take the keyboard away from whatever the person is typing in.
@@ -175,6 +177,7 @@ class PopupForm : Form
         {
             if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Typed(); }
         };
+        reply.TextChanged += delegate { LastTyped = DateTime.UtcNow; };
         Controls.Add(reply);
         Button send = Ui.Btn("Reply", true);
         send.Bounds = new Rectangle(Ui.P(402), Ui.P(268 + more), Ui.P(98), Ui.P(38));
