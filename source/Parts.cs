@@ -110,7 +110,7 @@ class PopupForm : Form
         M = m; answer = onAnswer; snoozed = onSnooze;
         Text = "Message from " + names[m.From];
         FormBorderStyle = FormBorderStyle.FixedDialog;
-        ControlBox = false;                           // no X: it stays until answered
+        MinimizeBox = MaximizeBox = ShowIcon = false; // the X closes the message without answering
         TopMost = true;
         BackColor = Color.White;
         GifRef gif = GifRef.Parse(m.Text);
@@ -118,7 +118,8 @@ class PopupForm : Form
         ClientSize = new Size(Ui.P(520), Ui.P(366 + more));
         StartPosition = FormStartPosition.Manual;
         Rectangle wa = Screen.PrimaryScreen.WorkingArea;
-        Location = new Point(wa.Left + (wa.Width - Width) / 2 + Ui.P(offset * 28), wa.Top + (wa.Height - Height) / 2 + Ui.P(offset * 28));
+        // Bottom right, just above the clock. More pop-ups step up and to the left so each one shows.
+        Location = new Point(Math.Max(wa.Left, wa.Right - Width - Ui.P(12 + offset * 32)), Math.Max(wa.Top, wa.Bottom - Height - Ui.P(12 + offset * 32)));
 
         Font big = Ui.F(13f, true), small = Ui.F(9f, false);
         string line2 = (m.Conv == 3 ? "To everyone, " : "To you, ") + (m.Time.Date == DateTime.Today ? "" : m.Time.ToString("ddd, MMM d, ")) + m.Time.ToString("h:mm tt");
@@ -187,7 +188,7 @@ class PopupForm : Form
         Label note = new Label();
         note.Bounds = new Rectangle(Ui.P(20), Ui.P(324 + more), Ui.P(480), Ui.P(24));
         note.Font = small; note.ForeColor = Ui.Muted;
-        note.Text = "Type an answer or pick one. This stays open until you do.";
+        note.Text = "Answer, or click the X if this doesn't need one.";
         Controls.Add(note);
 
         ActiveControl = reply;                        // typing goes into the answer box, never onto a button
@@ -228,7 +229,7 @@ class PopupForm : Form
     protected override void OnFormClosing(FormClosingEventArgs e)
     {
         bool system = e.CloseReason == CloseReason.WindowsShutDown || e.CloseReason == CloseReason.TaskManagerClosing;
-        if (!done && !AppExiting && !system) { e.Cancel = true; return; }
+        if (!done && !AppExiting && !system) { done = true; answer(this, null); }   // the X
         sound.Stop(); later.Stop();
         base.OnFormClosing(e);
     }
@@ -314,7 +315,7 @@ class ChatView : ScrollableControl
         if (wait.Count > 0) s.Add("Waiting for " + string.Join(" and ", wait.ToArray()));
         if (five.Count > 0) s.Add(string.Join(" and ", five.ToArray()) + " asked for 5 minutes");
         if (s.Count > 0) return string.Join(". ", s.ToArray());
-        return ok.Count > 0 && m.From == 0 ? "Answered" : null;
+        return ok.Count > 0 && m.From == 0 ? "Seen" : null;
     }
     void Build()
     {
@@ -373,7 +374,7 @@ class ChatView : ScrollableControl
             if (it.Gif == null) TextRenderer.DrawText(g, it.M.Text, text, tr, mine ? Color.White : Ui.Ink, Wrap);
             if (it.Below != null)
             {
-                bool open = it.Below != "Answered" && it.Below != "Sending...";
+                bool open = it.Below != "Seen" && it.Below != "Sending...";
                 Rectangle br = new Rectangle(Ui.P(22), it.BelowY + dy, w - Ui.P(44), Ui.P(20));
                 TextRenderer.DrawText(g, it.Below, small, br, open ? Ui.Red : Ui.Muted, TextFormatFlags.NoPrefix | (mine ? TextFormatFlags.Right : TextFormatFlags.Left));
             }

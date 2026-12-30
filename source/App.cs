@@ -12,7 +12,7 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Link Messenger")]
 [assembly: AssemblyProduct("Link Messenger")]
 [assembly: AssemblyCompany("Link NY Realty")]
-[assembly: AssemblyVersion("1.2.1.0")]
+[assembly: AssemblyVersion("1.3.0.0")]
 
 // People: 0 = whoever is signed in here, 1 and 2 = the others. Conversations: 1, 2, or 3 for everyone.
 class Msg
@@ -321,6 +321,7 @@ class MainForm : Form
         foreach (Op o in net.Waiting)                 // typed earlier but not sent before the app closed
         {
             foreach (string k in o.Answers) answered.Add(k);
+            if (o.Text == "" && o.State == 3) answered.Add(o.Key);
             if (o.Text != "") AddLocal(Array.IndexOf(chats, o.Chat), o);
         }
         net.Data = delegate(string c, string path, object v, bool whole) { Ui2(delegate { Took(Array.IndexOf(chats, c), path, v, whole); }); };
@@ -523,7 +524,7 @@ class MainForm : Form
             s = alert ? "No connection. Trying again. Messages you send will go out when it is back." : "Connecting...";
         }
         else if (waiting) s = "Your next message here will answer " + (side.Selected == 3 ? "the group" : names[side.Selected]) + ".";
-        else s = "Signed in as " + names[0] + ". Messages stay on the other person's screen until they answer.";
+        else s = "Signed in as " + names[0] + ". Messages stay on the other person's screen until they answer or close them.";
         hint.ForeColor = alert ? Ui.Red : Ui.Muted;
         hint.Text = s;
     }
@@ -547,6 +548,13 @@ class MainForm : Form
     {
         pops.Remove(p);
         if (p.M.Key == "") return;                    // the preview
+        if (text == null)                             // closed with the X: nothing to send back
+        {
+            answered.Add(p.M.Key);
+            SetMine(p.M, 3);
+            Refill();
+            return;
+        }
         Say(p.M.Conv, text, new Msg[] { p.M });
     }
     Msg AddLocal(int c, Op o)

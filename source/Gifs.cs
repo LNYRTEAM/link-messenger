@@ -324,6 +324,8 @@ class GifForm : Form
     protected override void OnShown(EventArgs e)
     {
         base.OnShown(e);
+        Rectangle wa = Screen.FromControl(this).WorkingArea;   // keep the whole window on the screen
+        Location = new Point(Math.Max(wa.Left, Math.Min(Left, wa.Right - Width)), Math.Max(wa.Top, Math.Min(Top, wa.Bottom - Height)));
         if (Giphy.Key == "") NeedKey("To turn on GIFs, paste your free GIPHY key here. You only do this once."); else { NeedKey(null); Search(); }
     }
     void NeedKey(string why)
