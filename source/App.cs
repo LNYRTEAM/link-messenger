@@ -12,7 +12,7 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Link Messenger")]
 [assembly: AssemblyProduct("Link Messenger")]
 [assembly: AssemblyCompany("Link NY Realty")]
-[assembly: AssemblyVersion("1.2.0.0")]
+[assembly: AssemblyVersion("1.2.1.0")]
 
 // People: 0 = whoever is signed in here, 1 and 2 = the others. Conversations: 1, 2, or 3 for everyone.
 class Msg

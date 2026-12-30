@@ -35,7 +35,7 @@ class GifRef
 
 static class Giphy
 {
-    const string BuiltIn = "";                        // the company's GIPHY key goes here once we have it
+    const string BuiltIn = GiphyKey.Value;            // from Key.cs, which is not kept on the public page
 #if TEST
     static readonly string Api = Environment.GetEnvironmentVariable("LM_TEST_SERVER") + "/v1/gifs/";
 #else
