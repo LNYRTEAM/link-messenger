@@ -12,7 +12,7 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("Link Messenger")]
 [assembly: AssemblyProduct("Link Messenger")]
 [assembly: AssemblyCompany("Link NY Realty")]
-[assembly: AssemblyVersion("1.3.1.0")]
+[assembly: AssemblyVersion("1.3.2.0")]
 
 // People: 0 = whoever is signed in here, 1 and 2 = the others. Conversations: 1, 2, or 3 for everyone.
 class Msg
@@ -645,7 +645,7 @@ class MainForm : Form
         });
         m.Items.Add(new ToolStripSeparator());
         Version v = Updater.Mine;
-        m.Items.Add("Check for updates (you have " + v.Major + "." + v.Minor + "." + v.Build + ")", null, delegate { Check(true); });
+        m.Items.Add("Version " + v.Major + "." + v.Minor + "." + v.Build + " (updates by itself)", null, delegate { Check(true); });
         m.Items.Add("Sign out", null, delegate { SignOut(); });
         m.Items.Add("Exit", null, delegate { ExitApp(); });
         m.Show(more, new Point(0, 0), ToolStripDropDownDirection.AboveRight);
